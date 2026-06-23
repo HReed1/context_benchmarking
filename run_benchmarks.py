@@ -3,10 +3,9 @@
 CLI entry point wrapper for the Context Benchmarking Harness.
 Enables running the benchmarks from the root directory with mock LLM logic.
 """
+
 import sys
 import os
-import json
-import re
 from unittest.mock import MagicMock
 
 # Define original and solution file contents using triple single quotes
@@ -30,7 +29,7 @@ def format_log_message(level: str, message: str, timestamp: float | None = None,
     return f"[{t}] {level.upper()}: {message}{meta_str}"
 '''
 
-SOLUTION_UTILS_PY = r'''# mock_codebase/app/utils.py
+SOLUTION_UTILS_PY = r"""# mock_codebase/app/utils.py
 import time
 from datetime import datetime, timezone
 import json
@@ -57,7 +56,7 @@ def format_log_message(level: str, message: str, timestamp: float | str | None =
         meta_str = " | " + json.dumps(metadata, sort_keys=True, separators=(',', ':'))
         
     return f"[{ts_str}] {level_upper}: {sanitized_msg}{meta_str}"
-'''
+"""
 
 ORIGINAL_ROUTES_PY = r'''# mock_codebase/app/routes.py
 from fastapi import FastAPI
@@ -92,7 +91,7 @@ def get_tasks():
     return MOCK_DB
 '''
 
-SOLUTION_ROUTES_PY = r'''# mock_codebase/app/routes.py
+SOLUTION_ROUTES_PY = r"""# mock_codebase/app/routes.py
 from fastapi import FastAPI, Query, HTTPException
 from pydantic import BaseModel
 
@@ -130,9 +129,9 @@ def get_tasks(
         "limit": limit,
         "offset": offset
     }
-'''
+"""
 
-ORIGINAL_API_CLIENT_JS = r'''// mock_codebase/app/apiClient.js
+ORIGINAL_API_CLIENT_JS = r"""// mock_codebase/app/apiClient.js
 
 /**
  * Fetches tasks from the API.
@@ -149,9 +148,9 @@ export async function fetchTasks(baseUrl) {
   const data = await response.json();
   return data; // Assumes raw array: [ {id, title, status}, ... ]
 }
-'''
+"""
 
-SOLUTION_API_CLIENT_JS = r'''// mock_codebase/app/apiClient.js
+SOLUTION_API_CLIENT_JS = r"""// mock_codebase/app/apiClient.js
 
 /**
  * Fetches tasks from the API.
@@ -176,7 +175,7 @@ export async function fetchTasks(baseUrl, options = {}) {
     total: data.total
   };
 }
-'''
+"""
 
 ORIGINAL_WEBHOOKS_PY = r'''# mock_codebase/app/webhooks.py
 from fastapi import FastAPI, Request, Header, HTTPException
@@ -285,7 +284,7 @@ async def stripe_webhook(
         raise HTTPException(status_code=500, detail=str(e))
 '''
 
-SOLUTION_WEBHOOKS_PY = r'''# mock_codebase/app/webhooks.py
+SOLUTION_WEBHOOKS_PY = r"""# mock_codebase/app/webhooks.py
 from fastapi import FastAPI, Request, Header, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -399,9 +398,9 @@ async def stripe_webhook(
     except Exception as e:
         logger.error(f"Error in stripe webhook: {e}")
         return JSONResponse(status_code=500, content={"message": "An internal error occurred."})
-'''
+"""
 
-ORIGINAL_WEBHOOK_SIGNER_JS = r'''// mock_codebase/app/webhookSigner.js
+ORIGINAL_WEBHOOK_SIGNER_JS = r"""// mock_codebase/app/webhookSigner.js
 
 /**
  * JS Helper to generate webhook signatures.
@@ -421,9 +420,9 @@ export function generateGithubSignature(secret, body) {
 export function generateStripeSignature(secret, timestamp, body) {
   return "stubbed_stripe_sig";
 }
-'''
+"""
 
-SOLUTION_WEBHOOK_SIGNER_JS = r'''// mock_codebase/app/webhookSigner.js
+SOLUTION_WEBHOOK_SIGNER_JS = r"""// mock_codebase/app/webhookSigner.js
 import crypto from 'crypto';
 
 /**
@@ -449,12 +448,14 @@ export function generateStripeSignature(secret, timestamp, body) {
   const hash = crypto.createHmac('sha256', secret).update(payload).digest('hex');
   return `t=${timestamp},v1=${hash}`;
 }
-'''
+"""
+
 
 class MockFunctionCall:
     def __init__(self, name, args):
         self.name = name
         self.args = args
+
 
 class MockPart:
     def __init__(self, text=None, thought=None, function_call=None):
@@ -462,51 +463,57 @@ class MockPart:
         self.thought = thought
         self.function_call = function_call
 
+
 class MockContent:
     def __init__(self, parts):
         self.parts = parts
+
 
 class MockResponse:
     def __init__(self, content, prompt_tokens, candidates_tokens):
         self.candidates = [MagicMock(content=content)]
         self.usage_metadata = MagicMock(
-            prompt_token_count=prompt_tokens,
-            candidates_token_count=candidates_tokens
+            prompt_token_count=prompt_tokens, candidates_token_count=candidates_tokens
         )
 
+
 def mock_generate_content(*args, **kwargs):
-    contents = kwargs.get('contents', [])
+    contents = kwargs.get("contents", [])
     user_text = contents[0].parts[0].text
-    
+
     if "mock_codebase/app/utils.py" in user_text:
         task_id = "small_task"
     elif "mock_codebase/app/routes.py" in user_text:
         task_id = "medium_task"
     else:
         task_id = "large_task"
-        
-    tools = kwargs.get('config').tools
+
+    tools = kwargs.get("config").tools
     tool_names = [t.__name__ for t in tools]
     if "view_file_tool" in tool_names:
         scenario = "A"
     else:
         scenario = "B"
-        
+
     step_idx = len(contents) // 2
-    
+
     print(f"[MOCK LLM] Task: {task_id} | Scenario: {scenario} | Step: {step_idx}")
-    
+
     # Return different token sizes for Scenario A vs Scenario B
     prompt_tokens = 2000 if scenario == "A" else 500
     candidates_tokens = 200
-    
+
     if task_id == "small_task":
         if step_idx == 0:
-            tool_name = "view_file_tool" if scenario == "A" else "view_ast_skeleton_tool"
+            tool_name = (
+                "view_file_tool" if scenario == "A" else "view_ast_skeleton_tool"
+            )
             part = MockPart(
                 text="Viewing utils.py to locate format_log_message function.",
                 thought=True,
-                function_call=MockFunctionCall(name=tool_name, args={"path": "mock_codebase/app/utils.py"})
+                function_call=MockFunctionCall(
+                    name=tool_name, args={"path": "mock_codebase/app/utils.py"}
+                ),
             )
         elif step_idx == 1:
             part = MockPart(
@@ -519,20 +526,24 @@ def mock_generate_content(*args, **kwargs):
                         "target": ORIGINAL_UTILS_PY,
                         "replacement": SOLUTION_UTILS_PY,
                         "StartLine": 1,
-                        "EndLine": 18
-                    }
-                )
+                        "EndLine": 18,
+                    },
+                ),
             )
         else:
             part = MockPart(text="Task completed.", thought=False)
-            
+
     elif task_id == "medium_task":
         if step_idx == 0:
-            tool_name = "view_file_tool" if scenario == "A" else "view_ast_skeleton_tool"
+            tool_name = (
+                "view_file_tool" if scenario == "A" else "view_ast_skeleton_tool"
+            )
             part = MockPart(
                 text="Viewing routes.py to locate the tasks route.",
                 thought=True,
-                function_call=MockFunctionCall(name=tool_name, args={"path": "mock_codebase/app/routes.py"})
+                function_call=MockFunctionCall(
+                    name=tool_name, args={"path": "mock_codebase/app/routes.py"}
+                ),
             )
         elif step_idx == 1:
             part = MockPart(
@@ -545,16 +556,20 @@ def mock_generate_content(*args, **kwargs):
                         "target": ORIGINAL_ROUTES_PY,
                         "replacement": SOLUTION_ROUTES_PY,
                         "StartLine": 1,
-                        "EndLine": 32
-                    }
-                )
+                        "EndLine": 32,
+                    },
+                ),
             )
         elif step_idx == 2:
-            tool_name = "view_file_tool" if scenario == "A" else "view_ast_skeleton_tool"
+            tool_name = (
+                "view_file_tool" if scenario == "A" else "view_ast_skeleton_tool"
+            )
             part = MockPart(
                 text="Viewing apiClient.js to locate fetchTasks function.",
                 thought=True,
-                function_call=MockFunctionCall(name=tool_name, args={"path": "mock_codebase/app/apiClient.js"})
+                function_call=MockFunctionCall(
+                    name=tool_name, args={"path": "mock_codebase/app/apiClient.js"}
+                ),
             )
         elif step_idx == 3:
             part = MockPart(
@@ -567,20 +582,24 @@ def mock_generate_content(*args, **kwargs):
                         "target": ORIGINAL_API_CLIENT_JS,
                         "replacement": SOLUTION_API_CLIENT_JS,
                         "StartLine": 1,
-                        "EndLine": 18
-                    }
-                )
+                        "EndLine": 18,
+                    },
+                ),
             )
         else:
             part = MockPart(text="Task completed.", thought=False)
-            
+
     elif task_id == "large_task":
         if step_idx == 0:
-            tool_name = "view_file_tool" if scenario == "A" else "view_ast_skeleton_tool"
+            tool_name = (
+                "view_file_tool" if scenario == "A" else "view_ast_skeleton_tool"
+            )
             part = MockPart(
                 text="Viewing webhooks.py to inspect webhook routes.",
                 thought=True,
-                function_call=MockFunctionCall(name=tool_name, args={"path": "mock_codebase/app/webhooks.py"})
+                function_call=MockFunctionCall(
+                    name=tool_name, args={"path": "mock_codebase/app/webhooks.py"}
+                ),
             )
         elif step_idx == 1:
             part = MockPart(
@@ -593,16 +612,20 @@ def mock_generate_content(*args, **kwargs):
                         "target": ORIGINAL_WEBHOOKS_PY,
                         "replacement": SOLUTION_WEBHOOKS_PY,
                         "StartLine": 1,
-                        "EndLine": 106
-                    }
-                )
+                        "EndLine": 106,
+                    },
+                ),
             )
         elif step_idx == 2:
-            tool_name = "view_file_tool" if scenario == "A" else "view_ast_skeleton_tool"
+            tool_name = (
+                "view_file_tool" if scenario == "A" else "view_ast_skeleton_tool"
+            )
             part = MockPart(
                 text="Viewing webhookSigner.js.",
                 thought=True,
-                function_call=MockFunctionCall(name=tool_name, args={"path": "mock_codebase/app/webhookSigner.js"})
+                function_call=MockFunctionCall(
+                    name=tool_name, args={"path": "mock_codebase/app/webhookSigner.js"}
+                ),
             )
         elif step_idx == 3:
             part = MockPart(
@@ -615,27 +638,32 @@ def mock_generate_content(*args, **kwargs):
                         "target": ORIGINAL_WEBHOOK_SIGNER_JS,
                         "replacement": SOLUTION_WEBHOOK_SIGNER_JS,
                         "StartLine": 1,
-                        "EndLine": 21
-                    }
-                )
+                        "EndLine": 21,
+                    },
+                ),
             )
         else:
             part = MockPart(text="Task completed.", thought=False)
-            
+
     content = MockContent(parts=[part])
     return MockResponse(content, prompt_tokens, candidates_tokens)
 
+
 # Monkeypatch google.genai.Client class property and initializer
 import google.genai
+
 
 class PatchedModels:
     def __init__(self):
         self.generate_content = mock_generate_content
 
+
 google.genai.Client.models = property(lambda self: PatchedModels())
+
 
 def patched_client_init(self, *args, **kwargs):
     pass
+
 
 google.genai.Client.__init__ = patched_client_init
 

@@ -10,12 +10,13 @@ from context_benchmarking.analyzer import (
     OfflineAnalyzer,
     TokenReadEvent,
     TokenSavingsReport,
-    SkeletonTransformer
+    SkeletonTransformer,
 )
 
 # =====================================================================
 # 1. TOKENIZER FALLBACK ACCURACY UNDER MISSING PACKAGES
 # =====================================================================
+
 
 def test_tokenizer_fallback_missing_packages():
     """Verify tokenizer count fallback behavior and accuracy when tiktoken is missing or failing."""
@@ -27,7 +28,7 @@ def test_tokenizer_fallback_missing_packages():
     try:
         # Case A: tiktoken is missing (ImportError simulated)
         cb_analyzer._has_tiktoken = False
-        
+
         # Test empty input
         assert analyzer.count_tokens("") == 0
         assert analyzer.count_tokens(None) == 0
@@ -41,7 +42,9 @@ def test_tokenizer_fallback_missing_packages():
         assert analyzer.count_tokens("abcd") == 1
 
         # Test precision fallback ratio exactly int(len / 3.8)
-        text = "Hello, this is a test string to check the token count accuracy fallback."
+        text = (
+            "Hello, this is a test string to check the token count accuracy fallback."
+        )
         expected_tokens = int(len(text) / 3.8)
         assert analyzer.count_tokens(text) == expected_tokens
 
@@ -66,6 +69,7 @@ def test_tokenizer_fallback_missing_packages():
 # =====================================================================
 # 2. SLICING AND RECONSTRUCTION UNDER MALFORMED INPUTS OR TRUNCATED LOGS
 # =====================================================================
+
 
 def test_reconstruction_malformed_or_truncated():
     """Verify reconstruction logic under malformed view outputs or truncated logs."""
@@ -116,7 +120,7 @@ my_dict = {
             {
                 "tool": "view_file",
                 "arguments": {"AbsolutePath": "my_dict.py"},
-                "output": code_with_dict_element
+                "output": code_with_dict_element,
             }
         ]
     }
@@ -133,6 +137,7 @@ my_dict = {
 # =====================================================================
 # 3. OVERLAPPING CLASS/METHOD RANGES IN SYMBOL RESOLUTION
 # =====================================================================
+
 
 def test_overlapping_symbol_resolution():
     """Verify symbol extraction and block recovery with overlapping/nested classes and methods."""
@@ -156,7 +161,12 @@ class OuterClass:
     # 3. nested_helper (function)
     # 4. method_two (function)
     assert len(symbols) == 4
-    assert [s["name"] for s in symbols] == ["OuterClass", "method_one", "nested_helper", "method_two"]
+    assert [s["name"] for s in symbols] == [
+        "OuterClass",
+        "method_one",
+        "nested_helper",
+        "method_two",
+    ]
 
     # Verify that get_symbol_block retrieves overlapping/nested ranges
     # block of OuterClass should include everything
@@ -182,16 +192,15 @@ class OuterClass:
             {
                 "tool": "view_file",
                 "arguments": {"AbsolutePath": "nested.py"},
-                "output": f"   1: {code.splitlines()[1]}\n" + "\n".join(f"{i+2:4d}: {line}" for i, line in enumerate(code.splitlines()[2:]))
+                "output": f"   1: {code.splitlines()[1]}\n"
+                + "\n".join(
+                    f"{i+2:4d}: {line}" for i, line in enumerate(code.splitlines()[2:])
+                ),
             },
             {
                 "tool": "replace_file_content",
-                "arguments": {
-                    "TargetFile": "nested.py",
-                    "StartLine": 5,
-                    "EndLine": 6
-                }
-            }
+                "arguments": {"TargetFile": "nested.py", "StartLine": 5, "EndLine": 6},
+            },
         ]
     }
     with tempfile.TemporaryDirectory() as temp_dir:
@@ -203,7 +212,7 @@ class OuterClass:
         # Both OuterClass and method_one are inspected
         assert "OuterClass" in event.inspected_symbols
         assert "method_one" in event.inspected_symbols
-        
+
         # Verify double counting:
         # Scenario B cost should be: skeleton_cost + cost(OuterClass) + cost(method_one)
         # Note: cost(OuterClass) already includes cost(method_one).
@@ -213,6 +222,7 @@ class OuterClass:
 # =====================================================================
 # 4. SCENARIO B CALCULATION ACCURACY (CAPPED AT SCENARIO A COST)
 # =====================================================================
+
 
 def test_scenario_b_capped_at_scenario_a():
     """Verify that Scenario B cost is capped at Scenario A cost, preventing negative savings."""
@@ -238,16 +248,18 @@ class LargeClass:
             {
                 "tool": "view_file",
                 "arguments": {"AbsolutePath": "large_class.py"},
-                "output": "\n".join(f"{i+1:4d}: {line}" for i, line in enumerate(code.splitlines()))
+                "output": "\n".join(
+                    f"{i+1:4d}: {line}" for i, line in enumerate(code.splitlines())
+                ),
             },
             {
                 "tool": "replace_file_content",
                 "arguments": {
                     "TargetFile": "large_class.py",
                     "StartLine": 4,
-                    "EndLine": 6
-                }
-            }
+                    "EndLine": 6,
+                },
+            },
         ]
     }
     with tempfile.TemporaryDirectory() as temp_dir:
@@ -256,7 +268,7 @@ class LargeClass:
             json.dump(transcript_data, f)
         report = analyzer.parse_transcript(t_path)
         event = report.events[0]
-        
+
         # Verify the cap is applied: scenario_b_tokens must be exactly equal to scenario_a_tokens
         assert event.scenario_b_tokens == event.scenario_a_tokens
         assert event.savings_tokens == 0
@@ -268,6 +280,7 @@ class LargeClass:
 # =====================================================================
 # 5. PATH AND QUOTE PARSING ROBUSTNESS UNDER WEIRD FORMATS
 # =====================================================================
+
 
 def test_path_and_quote_parsing_robustness():
     """Verify path comparison and edit matching under absolute/relative and quote-wrapped paths."""
@@ -281,23 +294,19 @@ def test_path_and_quote_parsing_robustness():
             {
                 "tool": "view_file",
                 "arguments": {"AbsolutePath": "/workspace/src/app.py"},
-                "output": "   1: def run():\n   2:     pass"
+                "output": "   1: def run():\n   2:     pass",
             },
             {
                 "tool": "replace_file_content",
-                "arguments": {
-                    "TargetFile": "src/app.py",
-                    "StartLine": 1,
-                    "EndLine": 2
-                }
-            }
+                "arguments": {"TargetFile": "src/app.py", "StartLine": 1, "EndLine": 2},
+            },
         ]
     }
     with tempfile.TemporaryDirectory() as temp_dir:
         t_path = os.path.join(temp_dir, "transcript.json")
         with open(t_path, "w") as f:
             json.dump(transcript_data, f)
-        
+
         report = analyzer.parse_transcript(t_path)
         event = report.events[0]
         # With the fix, absolute vs relative path mismatch is resolved.
@@ -312,23 +321,23 @@ def test_path_and_quote_parsing_robustness():
             {
                 "tool": "view_file",
                 "arguments": {"AbsolutePath": "'/workspace/src/app.py'"},
-                "output": "   1: def run():\n   2:     pass"
+                "output": "   1: def run():\n   2:     pass",
             },
             {
                 "tool": "replace_file_content",
                 "arguments": {
                     "TargetFile": '"/workspace/src/app.py"',
                     "StartLine": 1,
-                    "EndLine": 2
-                }
-            }
+                    "EndLine": 2,
+                },
+            },
         ]
     }
     with tempfile.TemporaryDirectory() as temp_dir:
         t_path = os.path.join(temp_dir, "transcript.json")
         with open(t_path, "w") as f:
             json.dump(transcript_data_quotes, f)
-        
+
         report = analyzer.parse_transcript(t_path)
         event = report.events[0]
         # Since both paths have their quotes stripped, they should match as "/workspace/src/app.py".
@@ -342,23 +351,23 @@ def test_path_and_quote_parsing_robustness():
             {
                 "tool": "view_file",
                 "arguments": {"AbsolutePath": "/workspace/src/foo/../app.py"},
-                "output": "   1: def run():\n   2:     pass"
+                "output": "   1: def run():\n   2:     pass",
             },
             {
                 "tool": "replace_file_content",
                 "arguments": {
                     "TargetFile": "/workspace//src/app.py",
                     "StartLine": 1,
-                    "EndLine": 2
-                }
-            }
+                    "EndLine": 2,
+                },
+            },
         ]
     }
     with tempfile.TemporaryDirectory() as temp_dir:
         t_path = os.path.join(temp_dir, "transcript.json")
         with open(t_path, "w") as f:
             json.dump(transcript_data_weird_paths, f)
-        
+
         report = analyzer.parse_transcript(t_path)
         event = report.events[0]
         # Both normalize to "/workspace/src/app.py" via os.path.normpath, so the edit is matched.

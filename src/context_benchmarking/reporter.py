@@ -1,9 +1,10 @@
 import os
 import json
 import glob
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, Optional
 from pydantic import BaseModel
 from context_benchmarking.analyzer import OfflineAnalyzer
+
 
 class RunMetrics(BaseModel):
     task_id: str
@@ -16,6 +17,7 @@ class RunMetrics(BaseModel):
     exit_code: int = 0
     tests_passed: bool = False
     error: Optional[str] = None
+
 
 class TaskResultEnvelope(BaseModel):
     task_id: str
@@ -67,21 +69,24 @@ class Reporter:
     """
     Collects, saves, and aggregates run metrics to generate markdown scorecard reports.
     """
+
     def __init__(self, results_dir: str = "results", repo_path: str = "."):
         self.results_dir = os.path.abspath(results_dir)
         self.repo_path = os.path.abspath(repo_path)
         os.makedirs(self.results_dir, exist_ok=True)
 
-    def save_run_metrics(self, scenario: str, task_id: str, metrics: Dict[str, Any]) -> str:
+    def save_run_metrics(
+        self, scenario: str, task_id: str, metrics: Dict[str, Any]
+    ) -> str:
         """
         Saves the metrics for a given task run to a JSON file.
-        
+
         Args:
             scenario: "A" or "B"
             task_id: Unique task identifier (e.g. "small_task")
             metrics: Dict containing input_tokens, output_tokens, total_tokens, latency_seconds,
                      tool_call_count, exit_code, tests_passed, error.
-                     
+
         Returns:
             str: Path to the saved file.
         """
@@ -103,7 +108,7 @@ class Reporter:
             tool_call_count=metrics.get("tool_call_count", 0),
             exit_code=metrics.get("exit_code", 1),
             tests_passed=metrics.get("tests_passed", False),
-            error=metrics.get("error")
+            error=metrics.get("error"),
         )
 
         filename = f"{task_id}_scenario_{scenario.lower()}.json"
@@ -156,7 +161,9 @@ class Reporter:
 
         # Separate complete comparison tasks from incomplete ones
         complete_tasks = {tid: env for tid, env in envelopes.items() if env.is_complete}
-        incomplete_tasks = {tid: env for tid, env in envelopes.items() if not env.is_complete}
+        incomplete_tasks = {
+            tid: env for tid, env in envelopes.items() if not env.is_complete
+        }
 
         # Global aggregate metrics (only for completed comparisons)
         total_a_input = 0
@@ -178,7 +185,7 @@ class Reporter:
         for env in complete_tasks.values():
             a = env.scenario_a
             b = env.scenario_b
-            
+
             total_a_input += a.input_tokens
             total_a_output += a.output_tokens
             total_a_total += a.total_tokens
@@ -205,7 +212,9 @@ class Reporter:
             # Summary Table
             lines.append("## Executive Summary (Actual Runs)")
             lines.append("")
-            lines.append("| Metric | Scenario A (Text Baseline) | Scenario B (AST-Guided) | Savings / Reduction | % Change |")
+            lines.append(
+                "| Metric | Scenario A (Text Baseline) | Scenario B (AST-Guided) | Savings / Reduction | % Change |"
+            )
             lines.append("| --- | --- | --- | --- | --- |")
 
             def format_change_row(label, val_a, val_b, is_time=False):
@@ -213,7 +222,7 @@ class Reporter:
                 pct = (diff / val_a * 100.0) if val_a > 0 else 0.0
                 sign = "-" if diff >= 0 else "+"
                 abs_diff = abs(diff)
-                
+
                 if is_time:
                     a_str = f"{val_a:.2f}s"
                     b_str = f"{val_b:.2f}s"
@@ -222,19 +231,37 @@ class Reporter:
                     a_str = f"{val_a:,}"
                     b_str = f"{val_b:,}"
                     diff_str = f"{abs_diff:,}"
-                    
+
                 pct_str = f"{sign}{abs(pct):.1f}%" if val_a > 0 else "0.0%"
                 return f"| **{label}** | {a_str} | {b_str} | {diff_str} | {pct_str} |"
 
-            lines.append(format_change_row("Total Input Tokens", total_a_input, total_b_input))
-            lines.append(format_change_row("Total Output Tokens", total_a_output, total_b_output))
-            lines.append(format_change_row("Total Tokens", total_a_total, total_b_total))
-            lines.append(format_change_row("Total API Latency", total_a_latency, total_b_latency, is_time=True))
-            lines.append(format_change_row("Total Tool Calls", total_a_tools, total_b_tools))
+            lines.append(
+                format_change_row("Total Input Tokens", total_a_input, total_b_input)
+            )
+            lines.append(
+                format_change_row("Total Output Tokens", total_a_output, total_b_output)
+            )
+            lines.append(
+                format_change_row("Total Tokens", total_a_total, total_b_total)
+            )
+            lines.append(
+                format_change_row(
+                    "Total API Latency", total_a_latency, total_b_latency, is_time=True
+                )
+            )
+            lines.append(
+                format_change_row("Total Tool Calls", total_a_tools, total_b_tools)
+            )
 
-            success_rate_a = (total_a_passed / total_a_runs * 100.0) if total_a_runs > 0 else 0.0
-            success_rate_b = (total_b_passed / total_b_runs * 100.0) if total_b_runs > 0 else 0.0
-            lines.append(f"| **Success Rate (Correctness)** | {total_a_passed}/{total_a_runs} ({success_rate_a:.1f}%) | {total_b_passed}/{total_b_runs} ({success_rate_b:.1f}%) | - | - |")
+            success_rate_a = (
+                (total_a_passed / total_a_runs * 100.0) if total_a_runs > 0 else 0.0
+            )
+            success_rate_b = (
+                (total_b_passed / total_b_runs * 100.0) if total_b_runs > 0 else 0.0
+            )
+            lines.append(
+                f"| **Success Rate (Correctness)** | {total_a_passed}/{total_a_runs} ({success_rate_a:.1f}%) | {total_b_passed}/{total_b_runs} ({success_rate_b:.1f}%) | - | - |"
+            )
             lines.append("")
 
         # Theoretical Context Read Savings
@@ -251,32 +278,40 @@ class Reporter:
                     savings_report = analyzer.parse_transcript(transcript_path)
                     lines.append(savings_report.to_markdown())
                 else:
-                    lines.append(f"Warning: Transcript file '{transcript_name}' not found.")
+                    lines.append(
+                        f"Warning: Transcript file '{transcript_name}' not found."
+                    )
                 lines.append("")
 
         # Detailed Task Comparison Table
         lines.append("## Task Comparison Breakdown")
         lines.append("")
-        lines.append("| Task ID | Scenario | Success | Input Tokens | Output Tokens | Total Tokens | API Latency | Tool Calls |")
+        lines.append(
+            "| Task ID | Scenario | Success | Input Tokens | Output Tokens | Total Tokens | API Latency | Tool Calls |"
+        )
         lines.append("| --- | --- | --- | --- | --- | --- | --- | --- |")
 
         for tid in sorted(envelopes.keys()):
             env = envelopes[tid]
-            
+
             if env.scenario_a:
                 a = env.scenario_a
                 status_a = "✅ (0)" if a.tests_passed else f"❌ ({a.exit_code})"
-                lines.append(f"| `{tid}` | Scenario A | {status_a} | {a.input_tokens:,} | {a.output_tokens:,} | {a.total_tokens:,} | {a.latency_seconds:.2f}s | {a.tool_call_count} |")
+                lines.append(
+                    f"| `{tid}` | Scenario A | {status_a} | {a.input_tokens:,} | {a.output_tokens:,} | {a.total_tokens:,} | {a.latency_seconds:.2f}s | {a.tool_call_count} |"
+                )
             else:
                 lines.append(f"| `{tid}` | Scenario A | N/A | - | - | - | - | - |")
 
             if env.scenario_b:
                 b = env.scenario_b
                 status_b = "✅ (0)" if b.tests_passed else f"❌ ({b.exit_code})"
-                lines.append(f"| | Scenario B | {status_b} | {b.input_tokens:,} | {b.output_tokens:,} | {b.total_tokens:,} | {b.latency_seconds:.2f}s | {b.tool_call_count} |")
+                lines.append(
+                    f"| | Scenario B | {status_b} | {b.input_tokens:,} | {b.output_tokens:,} | {b.total_tokens:,} | {b.latency_seconds:.2f}s | {b.tool_call_count} |"
+                )
             else:
-                lines.append(f"| | Scenario B | N/A | - | - | - | - | - |")
-                
+                lines.append("| | Scenario B | N/A | - | - | - | - | - |")
+
         lines.append("")
 
         # Task Details Section
@@ -285,11 +320,21 @@ class Reporter:
         for tid in sorted(complete_tasks.keys()):
             env = complete_tasks[tid]
             lines.append(f"### Task: `{tid}`")
-            lines.append(f"- **Scenario A (Baseline):** {'Passed ✅' if env.scenario_a.tests_passed else 'Failed ❌'} (Exit code: {env.scenario_a.exit_code})")
-            lines.append(f"- **Scenario B (AST-Guided):** {'Passed ✅' if env.scenario_b.tests_passed else 'Failed ❌'} (Exit code: {env.scenario_b.exit_code})")
-            lines.append(f"- **Token Savings:** {env.token_savings:,} tokens ({env.token_savings_pct:.1f}% reduction)")
-            lines.append(f"- **API Latency Reduction:** {env.latency_reduction:.2f}s ({env.latency_reduction_pct:.1f}% reduction)")
-            lines.append(f"- **Tool Call Reduction:** {env.tool_call_reduction} calls ({env.tool_call_reduction_pct:.1f}% reduction)")
+            lines.append(
+                f"- **Scenario A (Baseline):** {'Passed ✅' if env.scenario_a.tests_passed else 'Failed ❌'} (Exit code: {env.scenario_a.exit_code})"
+            )
+            lines.append(
+                f"- **Scenario B (AST-Guided):** {'Passed ✅' if env.scenario_b.tests_passed else 'Failed ❌'} (Exit code: {env.scenario_b.exit_code})"
+            )
+            lines.append(
+                f"- **Token Savings:** {env.token_savings:,} tokens ({env.token_savings_pct:.1f}% reduction)"
+            )
+            lines.append(
+                f"- **API Latency Reduction:** {env.latency_reduction:.2f}s ({env.latency_reduction_pct:.1f}% reduction)"
+            )
+            lines.append(
+                f"- **Tool Call Reduction:** {env.tool_call_reduction} calls ({env.tool_call_reduction_pct:.1f}% reduction)"
+            )
             if env.scenario_a.error or env.scenario_b.error:
                 lines.append("- **Errors:**")
                 if env.scenario_a.error:
@@ -308,7 +353,9 @@ class Reporter:
                     scenarios_present.append("Scenario A")
                 if env.scenario_b:
                     scenarios_present.append("Scenario B")
-                lines.append(f"- `{tid}`: Missing { 'Scenario B' if 'Scenario A' in scenarios_present else 'Scenario A' } (only {', '.join(scenarios_present)} run)")
+                lines.append(
+                    f"- `{tid}`: Missing { 'Scenario B' if 'Scenario A' in scenarios_present else 'Scenario A' } (only {', '.join(scenarios_present)} run)"
+                )
             lines.append("")
 
         return "\n".join(lines)

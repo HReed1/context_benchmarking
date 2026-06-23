@@ -5,12 +5,17 @@ import pytest
 from unittest.mock import MagicMock, patch
 from pydantic import ValidationError
 
-from context_benchmarking.dataset import DatasetLoader, TaskDefinition, TaskValidationError, DatasetError
+from context_benchmarking.dataset import (
+    DatasetLoader,
+    TaskDefinition,
+    TaskValidationError,
+    DatasetError,
+)
 from context_benchmarking.tools import (
     write_to_file,
     replace_file_content,
     view_file,
-    query_codebase_graph
+    query_codebase_graph,
 )
 from context_benchmarking.simulator import CoderAgentSimulator
 from context_benchmarking.reporter import RunMetrics, TaskResultEnvelope
@@ -19,6 +24,7 @@ from context_benchmarking.analyzer import OfflineAnalyzer
 # =====================================================================
 # 1. Invalid JSON or schemas in tasks.json
 # =====================================================================
+
 
 def test_tasks_json_edge_cases():
     with tempfile.TemporaryDirectory() as temp_dir:
@@ -59,13 +65,23 @@ def test_tasks_json_edge_cases():
         dup_data = {
             "tasks": [
                 {
-                    "task_id": "dup", "name": "A", "size": "S", "difficulty": "E",
-                    "description": "D", "branch_name": "B1", "instructions": "I"
+                    "task_id": "dup",
+                    "name": "A",
+                    "size": "S",
+                    "difficulty": "E",
+                    "description": "D",
+                    "branch_name": "B1",
+                    "instructions": "I",
                 },
                 {
-                    "task_id": "dup", "name": "B", "size": "S", "difficulty": "E",
-                    "description": "D", "branch_name": "B2", "instructions": "I"
-                }
+                    "task_id": "dup",
+                    "name": "B",
+                    "size": "S",
+                    "difficulty": "E",
+                    "description": "D",
+                    "branch_name": "B2",
+                    "instructions": "I",
+                },
             ]
         }
         with open(dup_task_path, "w") as f:
@@ -87,8 +103,12 @@ def test_tasks_json_edge_cases():
         missing_field_data = {
             "tasks": [
                 {
-                    "task_id": "t1", "name": "A", "size": "S", "difficulty": "E",
-                    "description": "D", "instructions": "I"
+                    "task_id": "t1",
+                    "name": "A",
+                    "size": "S",
+                    "difficulty": "E",
+                    "description": "D",
+                    "instructions": "I",
                     # missing branch_name
                 }
             ]
@@ -104,9 +124,14 @@ def test_tasks_json_edge_cases():
         wrong_type_data = {
             "tasks": [
                 {
-                    "task_id": "t1", "name": "A", "size": "S", "difficulty": "E",
-                    "description": "D", "branch_name": "B", "instructions": "I",
-                    "files_to_modify": "should_be_list"
+                    "task_id": "t1",
+                    "name": "A",
+                    "size": "S",
+                    "difficulty": "E",
+                    "description": "D",
+                    "branch_name": "B",
+                    "instructions": "I",
+                    "files_to_modify": "should_be_list",
                 }
             ]
         }
@@ -120,6 +145,7 @@ def test_tasks_json_edge_cases():
 # =====================================================================
 # 2. File path traversal bounds in write_to_file and replace_file_content
 # =====================================================================
+
 
 @patch("context_benchmarking.simulator.genai.Client")
 @patch("context_benchmarking.simulator.GitManager")
@@ -136,7 +162,7 @@ def test_path_traversal_tool_bounds(mock_loader_cls, mock_git_cls, mock_client_c
     mock_task.description = "D"
     mock_task.instructions = "I"
     mock_task.files_to_modify = ["f.py"]
-    
+
     mock_loader = MagicMock()
     mock_loader.get_task.return_value = mock_task
     mock_loader_cls.return_value = mock_loader
@@ -147,10 +173,12 @@ def test_path_traversal_tool_bounds(mock_loader_cls, mock_git_cls, mock_client_c
     # To inspect the local tools, we mock client.models.generate_content to raise an error immediately
     # so we can intercept the local tools passed to it
     with patch.object(simulator.client.models, "generate_content") as mock_generate:
+
         def intercept_tools(*args, **kwargs):
             # Save the tools for testing
             intercept_tools.tools = kwargs.get("config").tools
             raise RuntimeError("Stop simulation")
+
         mock_generate.side_effect = intercept_tools
 
         try:
@@ -166,8 +194,15 @@ def test_path_traversal_tool_bounds(mock_loader_cls, mock_git_cls, mock_client_c
         replace_tool = tools_dict["replace_file_content_tool"]
 
         # Mock write_to_file and replace_file_content to prevent OS errors
-        with patch("context_benchmarking.tools.write_to_file", return_value="mocked write") as mock_write_fn, \
-             patch("context_benchmarking.tools.replace_file_content", return_value="mocked replace") as mock_replace_fn:
+        with (
+            patch(
+                "context_benchmarking.tools.write_to_file", return_value="mocked write"
+            ) as mock_write_fn,
+            patch(
+                "context_benchmarking.tools.replace_file_content",
+                return_value="mocked replace",
+            ) as mock_replace_fn,
+        ):
 
             # Case 2.1: Write to file outside repository (using traversal in relative path)
             # Sibling directory starting with same prefix: /foo/bar_sibling/file.py
@@ -190,12 +225,16 @@ def test_path_traversal_tool_bounds(mock_loader_cls, mock_git_cls, mock_client_c
             assert "is outside repository boundaries." in res_blocked
 
             # Case 2.3: replace_file_content traversal in relative path
-            res_replace = replace_tool("../bar_sibling/file.py", "target", "replacement", 1, 2)
+            res_replace = replace_tool(
+                "../bar_sibling/file.py", "target", "replacement", 1, 2
+            )
             assert "is outside repository boundaries." in res_replace
             mock_replace_fn.assert_not_called()
 
             # Case 2.4: replace_file_content completely outside repo path
-            res_replace_blocked = replace_tool("/etc/passwd", "target", "replacement", 1, 2)
+            res_replace_blocked = replace_tool(
+                "/etc/passwd", "target", "replacement", 1, 2
+            )
             assert "is outside repository boundaries." in res_replace_blocked
 
         # Case 2.5: Let's check view_file_tool. Does it have any bounds checks at all?
@@ -212,6 +251,7 @@ def test_path_traversal_tool_bounds(mock_loader_cls, mock_git_cls, mock_client_c
 # 3. Class method symbol extraction and duplicate name queries in codebases
 # =====================================================================
 
+
 def test_duplicate_symbol_extraction_and_graph_queries():
     code = """
 def run():
@@ -227,9 +267,11 @@ class AnotherRunner:
 """
     analyzer = OfflineAnalyzer()
     symbols = analyzer.extract_symbols(code)
-    
+
     # 3.1 Verify extraction identifies all three run symbols with distinct qualified names
-    assert len(symbols) == 5 # run, Runner, Runner.run, AnotherRunner, AnotherRunner.run
+    assert (
+        len(symbols) == 5
+    )  # run, Runner, Runner.run, AnotherRunner, AnotherRunner.run
     # Wait, the global def run is also there!
     # Let's check all symbols:
     # 1. run (function)
@@ -250,7 +292,7 @@ class AnotherRunner:
         file_path = os.path.join(temp_dir, "app.py")
         with open(file_path, "w") as f:
             f.write(code)
-            
+
         res = query_codebase_graph("run", repo_path=temp_dir)
         # Should contain definitions for global run, Runner.run, and AnotherRunner.run
         assert "app.py:2 (function definition: run)" in res
@@ -269,6 +311,7 @@ class AnotherRunner:
 # 4. Duplicate key writing in step logs for full OfflineAnalyzer compatibility
 # =====================================================================
 
+
 @patch("context_benchmarking.simulator.GitManager")
 @patch("context_benchmarking.simulator.DatasetLoader")
 def test_step_log_duplicate_keys(mock_loader_cls, mock_git_cls):
@@ -278,24 +321,24 @@ def test_step_log_duplicate_keys(mock_loader_cls, mock_git_cls):
 
     with patch("context_benchmarking.simulator.genai.Client") as mock_client_cls:
         simulator = CoderAgentSimulator(repo_path=".", model_name="gemini-2.5-flash")
-        
+
         # Call private method to write step
         with tempfile.TemporaryDirectory() as temp_dir:
             log_path = os.path.join(temp_dir, "transcript.jsonl")
-            
+
             simulator._write_transcript_step(
                 transcript_path=log_path,
                 step_index=42,
                 tool_name="view_file",
                 args={"AbsolutePath": "app.py"},
                 output="file content",
-                thinking="I am thinking"
+                thinking="I am thinking",
             )
-            
+
             with open(log_path, "r") as f:
                 line = f.readline()
                 entry = json.loads(line)
-                
+
             # Verify all duplicated keys exist
             assert entry["step_index"] == 42
             # Tool Name Keys
@@ -321,6 +364,7 @@ def test_step_log_duplicate_keys(mock_loader_cls, mock_git_cls):
 # 5. Pydantic V2 compatibility in RunMetrics and TaskResultEnvelope serialization
 # =====================================================================
 
+
 def test_pydantic_v2_compatibility():
     metrics = RunMetrics(
         task_id="t1",
@@ -331,9 +375,9 @@ def test_pydantic_v2_compatibility():
         latency_seconds=2.5,
         tool_call_count=4,
         exit_code=0,
-        tests_passed=True
+        tests_passed=True,
     )
-    
+
     # 5.1 Test model_dump_json (Pydantic V2 method)
     json_str = metrics.model_dump_json()
     parsed = json.loads(json_str)
@@ -343,11 +387,7 @@ def test_pydantic_v2_compatibility():
     assert parsed["tests_passed"] is True
 
     # 5.2 Test initialization and nested validation
-    envelope = TaskResultEnvelope(
-        task_id="t1",
-        scenario_a=metrics,
-        scenario_b=metrics
-    )
+    envelope = TaskResultEnvelope(task_id="t1", scenario_a=metrics, scenario_b=metrics)
     assert envelope.is_complete is True
     assert envelope.token_savings == 0
     assert envelope.token_savings_pct == 0.0
@@ -362,6 +402,7 @@ def test_pydantic_v2_compatibility():
 # 6. Mocking of google-genai Client and GitManager
 # =====================================================================
 
+
 @patch("context_benchmarking.simulator.GitManager")
 @patch("context_benchmarking.simulator.DatasetLoader")
 def test_mocking_infrastructure(mock_loader_cls, mock_git_cls):
@@ -375,7 +416,7 @@ def test_mocking_infrastructure(mock_loader_cls, mock_git_cls):
     mock_task.description = "D"
     mock_task.instructions = "I"
     mock_task.files_to_modify = ["f.py"]
-    
+
     mock_loader = MagicMock()
     mock_loader.get_task.return_value = mock_task
     mock_loader_cls.return_value = mock_loader
@@ -383,40 +424,37 @@ def test_mocking_infrastructure(mock_loader_cls, mock_git_cls):
     with patch("context_benchmarking.simulator.genai.Client") as mock_client_cls:
         mock_client = MagicMock()
         mock_client_cls.return_value = mock_client
-        
+
         # Configure response structure for the Gemini API call
         mock_part = MagicMock()
         mock_part.text = "Solving the task directly."
         mock_part.thought = True
         mock_part.function_call = None
-        
+
         mock_response = MagicMock()
         mock_response.candidates = [MagicMock(content=MagicMock(parts=[mock_part]))]
         mock_response.usage_metadata.prompt_token_count = 50
         mock_response.usage_metadata.candidates_token_count = 25
-        
+
         mock_client.models.generate_content.return_value = mock_response
 
         simulator = CoderAgentSimulator(repo_path=".", model_name="gemini-2.5-flash")
-        
+
         with tempfile.TemporaryDirectory() as temp_dir:
             transcript_path = os.path.join(temp_dir, "transcript.jsonl")
-            
+
             metrics = simulator.run_simulation(
-                task_id="t1",
-                scenario="A",
-                transcript_path=transcript_path,
-                max_steps=2
+                task_id="t1", scenario="A", transcript_path=transcript_path, max_steps=2
             )
-            
+
             # Verify GitManager setup, run_tests, and cleanup were called
             mock_git.setup_branch.assert_called_once_with("t1")
             mock_git.run_tests.assert_called_once_with("t1")
             mock_git.cleanup.assert_called_once()
-            
+
             # Verify API client generate_content was called
             mock_client.models.generate_content.assert_called_once()
-            
+
             # Verify results
             assert metrics["success"] is True
             assert metrics["test_exit_code"] == 0

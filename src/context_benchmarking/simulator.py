@@ -2,17 +2,19 @@ import os
 import json
 import time
 import re
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, Optional
 
 try:
     from google import genai
     from google.genai import types
+
     _has_google_genai = True
 except ImportError:
     _has_google_genai = False
 
 from context_benchmarking.git_manager import GitManager
 from context_benchmarking.dataset import DatasetLoader
+
 
 class CoderAgentSimulator:
     """
@@ -21,10 +23,11 @@ class CoderAgentSimulator:
     with bound toolsets for Scenario A (text baseline) or Scenario B (AST-guided).
     Logs all steps to a transcript file and cleans up the workspace upon completion.
     """
+
     def __init__(self, repo_path: str = ".", model_name: str = "gemini-2.5-flash"):
         """
         Initializes the CoderAgentSimulator.
-        
+
         Args:
             repo_path: Absolute or relative path to the target repository.
             model_name: The Gemini model name to invoke.
@@ -32,12 +35,12 @@ class CoderAgentSimulator:
         self.repo_path = os.path.realpath(os.path.abspath(repo_path))
         self.model_name = model_name
         self.git_manager = GitManager(repo_path=self.repo_path)
-        
+
         if not _has_google_genai:
             raise ImportError(
                 "google-genai package is not installed. Please install it using 'uv pip install google-genai'."
             )
-        
+
         # Initialize the Gemini Client
         # The Client automatically reads GEMINI_API_KEY from environment variables.
         self.client = genai.Client()
@@ -47,17 +50,17 @@ class CoderAgentSimulator:
         task_id: str,
         scenario: str,
         transcript_path: str = "transcript.jsonl",
-        max_steps: int = 15
+        max_steps: int = 15,
     ) -> Dict[str, Any]:
         """
         Runs the agent coding simulation loop for a given task and scenario.
-        
+
         Args:
             task_id: Unique task identifier from tasks database.
             scenario: "A" (baseline views) or "B" (AST-guided optimization).
             transcript_path: Path where the step execution log will be written.
             max_steps: Maximum reasoning loop cycles before forced termination.
-            
+
         Returns:
             Dict[str, Any]: Consolidated execution metrics and test outcomes.
         """
@@ -65,7 +68,7 @@ class CoderAgentSimulator:
         tasks_file = os.path.join(self.repo_path, "data", "tasks.json")
         loader = DatasetLoader(tasks_file_path=tasks_file)
         task = loader.get_task(task_id)
-        
+
         # 2. Setup run-level metrics tracking structure
         metrics = {
             "task_id": task_id,
@@ -78,9 +81,9 @@ class CoderAgentSimulator:
             "test_exit_code": -1,
             "test_output": "",
             "success": False,
-            "status": "initiated"
+            "status": "initiated",
         }
-        
+
         # Clear transcript file if it exists
         abs_transcript = os.path.abspath(transcript_path)
         if os.path.exists(abs_transcript):
@@ -88,28 +91,36 @@ class CoderAgentSimulator:
                 os.remove(abs_transcript)
             except OSError as e:
                 print(f"Warning: Could not remove old transcript file: {e}")
-                
+
         # 3. Setup workspace isolation branch
         print(f"Setting up branch for task: {task_id}")
         branch_name = self.git_manager.setup_branch(task_id)
         print(f"Checked out isolated task branch: {branch_name}")
-        
+
         try:
             # 4. Define local tool bindings with current repo path pre-bound
             def grep_search_tool(query: str, path: str) -> str:
                 """
                 Recursively searches for occurrences of a query string inside files.
-                
+
                 Args:
                     query: The search term.
                     path: Relative or absolute path to search.
                 """
                 from context_benchmarking.tools import grep_search
-                abs_file = os.path.realpath(os.path.abspath(os.path.join(self.repo_path, path)))
+
+                abs_file = os.path.realpath(
+                    os.path.abspath(os.path.join(self.repo_path, path))
+                )
                 try:
-                    is_outside = os.path.commonpath([self.repo_path, abs_file]) != self.repo_path
+                    is_outside = (
+                        os.path.commonpath([self.repo_path, abs_file]) != self.repo_path
+                    )
                 except ValueError:
-                    is_outside = not (abs_file.startswith(self.repo_path + os.sep) or abs_file == self.repo_path)
+                    is_outside = not (
+                        abs_file.startswith(self.repo_path + os.sep)
+                        or abs_file == self.repo_path
+                    )
                 if is_outside:
                     return f"Error: GrepSearch target path '{path}' is outside repository boundaries."
                 return grep_search(query, path, repo_path=self.repo_path)
@@ -117,16 +128,24 @@ class CoderAgentSimulator:
             def view_file_tool(path: str) -> str:
                 """
                 Reads file contents with prefixed line numbers.
-                
+
                 Args:
                     path: Path to the target file.
                 """
                 from context_benchmarking.tools import view_file
-                abs_file = os.path.realpath(os.path.abspath(os.path.join(self.repo_path, path)))
+
+                abs_file = os.path.realpath(
+                    os.path.abspath(os.path.join(self.repo_path, path))
+                )
                 try:
-                    is_outside = os.path.commonpath([self.repo_path, abs_file]) != self.repo_path
+                    is_outside = (
+                        os.path.commonpath([self.repo_path, abs_file]) != self.repo_path
+                    )
                 except ValueError:
-                    is_outside = not (abs_file.startswith(self.repo_path + os.sep) or abs_file == self.repo_path)
+                    is_outside = not (
+                        abs_file.startswith(self.repo_path + os.sep)
+                        or abs_file == self.repo_path
+                    )
                 if is_outside:
                     return f"Error: ViewFile target path '{path}' is outside repository boundaries."
                 return view_file(abs_file)
@@ -134,16 +153,24 @@ class CoderAgentSimulator:
             def view_ast_skeleton_tool(path: str) -> str:
                 """
                 Generates a Python AST skeleton, removing bodies but keeping docstrings.
-                
+
                 Args:
                     path: Target Python file path.
                 """
                 from context_benchmarking.tools import view_ast_skeleton
-                abs_file = os.path.realpath(os.path.abspath(os.path.join(self.repo_path, path)))
+
+                abs_file = os.path.realpath(
+                    os.path.abspath(os.path.join(self.repo_path, path))
+                )
                 try:
-                    is_outside = os.path.commonpath([self.repo_path, abs_file]) != self.repo_path
+                    is_outside = (
+                        os.path.commonpath([self.repo_path, abs_file]) != self.repo_path
+                    )
                 except ValueError:
-                    is_outside = not (abs_file.startswith(self.repo_path + os.sep) or abs_file == self.repo_path)
+                    is_outside = not (
+                        abs_file.startswith(self.repo_path + os.sep)
+                        or abs_file == self.repo_path
+                    )
                 if is_outside:
                     return f"Error: ViewASTSkeleton target path '{path}' is outside repository boundaries."
                 return view_ast_skeleton(abs_file)
@@ -151,17 +178,25 @@ class CoderAgentSimulator:
             def view_symbol_tool(symbol: str, path: str) -> str:
                 """
                 Extracts the code block defining a specific class or function in a file.
-                
+
                 Args:
                     symbol: Qualified or short symbol name.
                     path: Target Python file path.
                 """
                 from context_benchmarking.tools import view_symbol
-                abs_file = os.path.realpath(os.path.abspath(os.path.join(self.repo_path, path)))
+
+                abs_file = os.path.realpath(
+                    os.path.abspath(os.path.join(self.repo_path, path))
+                )
                 try:
-                    is_outside = os.path.commonpath([self.repo_path, abs_file]) != self.repo_path
+                    is_outside = (
+                        os.path.commonpath([self.repo_path, abs_file]) != self.repo_path
+                    )
                 except ValueError:
-                    is_outside = not (abs_file.startswith(self.repo_path + os.sep) or abs_file == self.repo_path)
+                    is_outside = not (
+                        abs_file.startswith(self.repo_path + os.sep)
+                        or abs_file == self.repo_path
+                    )
                 if is_outside:
                     return f"Error: ViewSymbol target path '{path}' is outside repository boundaries."
                 return view_symbol(symbol, abs_file)
@@ -169,41 +204,46 @@ class CoderAgentSimulator:
             def query_codebase_graph_tool(symbol: str) -> str:
                 """
                 Maps definitions and imports/call references for a symbol across Python files.
-                
+
                 Args:
                     symbol: Name of the symbol to query.
                 """
                 from context_benchmarking.tools import query_codebase_graph
+
                 return query_codebase_graph(symbol, repo_path=self.repo_path)
 
             def write_to_file_tool(path: str, content: str) -> str:
                 """
                 Writes or overwrites the full content of a target file.
-                
+
                 Args:
                     path: Path of the file to write.
                     content: Text content to write.
                 """
                 from context_benchmarking.tools import write_to_file
-                abs_file = os.path.realpath(os.path.abspath(os.path.join(self.repo_path, path)))
+
+                abs_file = os.path.realpath(
+                    os.path.abspath(os.path.join(self.repo_path, path))
+                )
                 try:
-                    is_outside = os.path.commonpath([self.repo_path, abs_file]) != self.repo_path
+                    is_outside = (
+                        os.path.commonpath([self.repo_path, abs_file]) != self.repo_path
+                    )
                 except ValueError:
-                    is_outside = not (abs_file.startswith(self.repo_path + os.sep) or abs_file == self.repo_path)
+                    is_outside = not (
+                        abs_file.startswith(self.repo_path + os.sep)
+                        or abs_file == self.repo_path
+                    )
                 if is_outside:
                     return f"Error: WriteToFile target path '{path}' is outside repository boundaries."
                 return write_to_file(abs_file, content)
 
             def replace_file_content_tool(
-                path: str,
-                target: str,
-                replacement: str,
-                StartLine: int,
-                EndLine: int
+                path: str, target: str, replacement: str, StartLine: int, EndLine: int
             ) -> str:
                 """
                 Replaces a specific target code block in a file with replacement content.
-                
+
                 Args:
                     path: Target file path.
                     target: Text block to replace.
@@ -212,25 +252,46 @@ class CoderAgentSimulator:
                     EndLine: 1-based end line of replacement block (for analyzer tracking).
                 """
                 from context_benchmarking.tools import replace_file_content
-                abs_file = os.path.realpath(os.path.abspath(os.path.join(self.repo_path, path)))
+
+                abs_file = os.path.realpath(
+                    os.path.abspath(os.path.join(self.repo_path, path))
+                )
                 try:
-                    is_outside = os.path.commonpath([self.repo_path, abs_file]) != self.repo_path
+                    is_outside = (
+                        os.path.commonpath([self.repo_path, abs_file]) != self.repo_path
+                    )
                 except ValueError:
-                    is_outside = not (abs_file.startswith(self.repo_path + os.sep) or abs_file == self.repo_path)
+                    is_outside = not (
+                        abs_file.startswith(self.repo_path + os.sep)
+                        or abs_file == self.repo_path
+                    )
                 if is_outside:
                     return f"Error: ReplaceFileContent target path '{path}' is outside repository boundaries."
-                return replace_file_content(abs_file, target, replacement, StartLine, EndLine)
+                return replace_file_content(
+                    abs_file, target, replacement, StartLine, EndLine
+                )
 
             # 5. Select tool list matching Scenario definition
             if scenario.upper() == "A":
-                tools = [grep_search_tool, view_file_tool, write_to_file_tool, replace_file_content_tool]
+                tools = [
+                    grep_search_tool,
+                    view_file_tool,
+                    write_to_file_tool,
+                    replace_file_content_tool,
+                ]
             elif scenario.upper() == "B":
                 tools = [
-                    grep_search_tool, view_ast_skeleton_tool, view_symbol_tool,
-                    query_codebase_graph_tool, write_to_file_tool, replace_file_content_tool
+                    grep_search_tool,
+                    view_ast_skeleton_tool,
+                    view_symbol_tool,
+                    query_codebase_graph_tool,
+                    write_to_file_tool,
+                    replace_file_content_tool,
                 ]
             else:
-                raise ValueError(f"Invalid Scenario option: '{scenario}'. Must be 'A' or 'B'.")
+                raise ValueError(
+                    f"Invalid Scenario option: '{scenario}'. Must be 'A' or 'B'."
+                )
 
             # 6. Setup prompt configurations
             system_instruction = (
@@ -249,13 +310,17 @@ class CoderAgentSimulator:
             )
 
             # Initialize chat history content list
-            contents = [types.Content(role="user", parts=[types.Part.from_text(text=user_content)])]
+            contents = [
+                types.Content(
+                    role="user", parts=[types.Part.from_text(text=user_content)]
+                )
+            ]
 
             # 7. Execute agent coding loop
             step_idx = 0
             while step_idx < max_steps:
                 metrics["steps_executed"] = step_idx + 1
-                
+
                 # Time the API request
                 start_time = time.perf_counter()
                 try:
@@ -265,8 +330,8 @@ class CoderAgentSimulator:
                         config=types.GenerateContentConfig(
                             system_instruction=system_instruction,
                             tools=tools,
-                            temperature=0.0
-                        )
+                            temperature=0.0,
+                        ),
                     )
                 except Exception as e:
                     # Log the API crash as a failed step and propagate
@@ -276,32 +341,38 @@ class CoderAgentSimulator:
                         tool_name=None,
                         args=None,
                         output=f"API Error: {str(e)}",
-                        thinking="API call crashed."
+                        thinking="API call crashed.",
                     )
                     raise
-                    
+
                 latency_delta = time.perf_counter() - start_time
                 metrics["latency"] += latency_delta
-                
+
                 # Accumulate token usage metrics
                 if response.usage_metadata:
-                    metrics["input_tokens"] += response.usage_metadata.prompt_token_count or 0
-                    metrics["output_tokens"] += response.usage_metadata.candidates_token_count or 0
-                
+                    metrics["input_tokens"] += (
+                        response.usage_metadata.prompt_token_count or 0
+                    )
+                    metrics["output_tokens"] += (
+                        response.usage_metadata.candidates_token_count or 0
+                    )
+
                 candidate = response.candidates[0]
                 model_content = candidate.content
-                
+
                 # Extract reasoning/thinking block
                 thinking = self._extract_thinking(model_content)
-                
+
                 # Append model's reply to the message history
                 contents.append(model_content)
-                
+
                 # Extract function calls if requested
                 function_calls = []
                 if model_content.parts:
-                    function_calls = [p.function_call for p in model_content.parts if p.function_call]
-                
+                    function_calls = [
+                        p.function_call for p in model_content.parts if p.function_call
+                    ]
+
                 if not function_calls:
                     # No tool calls: Agent declares solution and breaks the loop
                     self._write_transcript_step(
@@ -309,30 +380,38 @@ class CoderAgentSimulator:
                         step_index=step_idx,
                         tool_name=None,
                         args=None,
-                        output=model_content.parts[0].text if (model_content.parts and model_content.parts[0].text) else "Simulation finished.",
-                        thinking=thinking
+                        output=(
+                            model_content.parts[0].text
+                            if (model_content.parts and model_content.parts[0].text)
+                            else "Simulation finished."
+                        ),
+                        thinking=thinking,
                     )
                     break
-                
+
                 # Execute tool calls
                 tool_response_parts = []
                 for fc in function_calls:
                     metrics["total_tool_calls"] += 1
-                    
+
                     tool_name = fc.name
                     tool_args = dict(fc.args) if fc.args else {}
-                    
+
                     # Run the tool and catch errors internally
-                    tool_output = self._execute_tool_by_name(tool_name, tool_args, {
-                        "grep_search": grep_search_tool,
-                        "view_file": view_file_tool,
-                        "view_ast_skeleton": view_ast_skeleton_tool,
-                        "view_symbol": view_symbol_tool,
-                        "query_codebase_graph": query_codebase_graph_tool,
-                        "write_to_file": write_to_file_tool,
-                        "replace_file_content": replace_file_content_tool
-                    })
-                    
+                    tool_output = self._execute_tool_by_name(
+                        tool_name,
+                        tool_args,
+                        {
+                            "grep_search": grep_search_tool,
+                            "view_file": view_file_tool,
+                            "view_ast_skeleton": view_ast_skeleton_tool,
+                            "view_symbol": view_symbol_tool,
+                            "query_codebase_graph": query_codebase_graph_tool,
+                            "write_to_file": write_to_file_tool,
+                            "replace_file_content": replace_file_content_tool,
+                        },
+                    )
+
                     # Log step to transcript.jsonl
                     self._write_transcript_step(
                         transcript_path=abs_transcript,
@@ -340,24 +419,21 @@ class CoderAgentSimulator:
                         tool_name=tool_name,
                         args=tool_args,
                         output=tool_output,
-                        thinking=thinking
+                        thinking=thinking,
                     )
-                    
+
                     # Create tool response part
                     tool_response_parts.append(
                         types.Part.from_function_response(
-                            name=tool_name,
-                            response={"result": tool_output}
+                            name=tool_name, response={"result": tool_output}
                         )
                     )
-                
+
                 # Append tool responses to chat history
-                contents.append(
-                    types.Content(role="tool", parts=tool_response_parts)
-                )
-                
+                contents.append(types.Content(role="tool", parts=tool_response_parts))
+
                 step_idx += 1
-            
+
             # 8. Post-loop evaluation: run test suite
             print("Simulation complete. Executing task validation tests...")
             test_results = self.git_manager.run_tests(task_id)
@@ -366,9 +442,9 @@ class CoderAgentSimulator:
                 f"Stdout:\n{test_results.get('stdout', '')}\n\n"
                 f"Stderr:\n{test_results.get('stderr', '')}"
             )
-            metrics["success"] = (test_results.get("exit_code") == 0)
+            metrics["success"] = test_results.get("exit_code") == 0
             metrics["status"] = "completed"
-            
+
         except Exception as e:
             metrics["status"] = "failed"
             metrics["test_output"] = f"Simulation Loop Crash Error: {str(e)}"
@@ -377,7 +453,7 @@ class CoderAgentSimulator:
             # 9. Restore workspace state (clean git checkout base)
             print("Cleaning up workspace and restoring baseline state...")
             self.git_manager.cleanup()
-            
+
         return metrics
 
     def _extract_thinking(self, content: types.Content) -> str:
@@ -393,14 +469,14 @@ class CoderAgentSimulator:
                     thoughts.append(part.text or "")
                 elif part.text:
                     thoughts.append(part.text)
-                    
+
         thinking = "\n".join(thoughts).strip()
-        
+
         # Regex fallback to extract thoughts enclosed in tags
-        tag_match = re.search(r'<thought>(.*?)</thought>', thinking, re.DOTALL)
+        tag_match = re.search(r"<thought>(.*?)</thought>", thinking, re.DOTALL)
         if tag_match:
             return tag_match.group(1).strip()
-            
+
         return thinking
 
     def _execute_tool_by_name(self, name: str, args: dict, tool_map: dict) -> str:
@@ -415,10 +491,10 @@ class CoderAgentSimulator:
                 if name.startswith(key) or key.startswith(name):
                     tool_fn = fn
                     break
-                    
+
         if not tool_fn:
             return f"Error: Tool '{name}' is not registered."
-            
+
         try:
             return tool_fn(**args)
         except TypeError as e:
@@ -433,7 +509,7 @@ class CoderAgentSimulator:
         tool_name: Optional[str],
         args: Optional[dict],
         output: str,
-        thinking: str
+        thinking: str,
     ):
         """
         Writes a standard step log entry into transcript.jsonl.
@@ -457,8 +533,8 @@ class CoderAgentSimulator:
             # Thinking/Reasoning Keys
             "thinking": thinking,
             "thought": thinking,
-            "rationale": thinking
+            "rationale": thinking,
         }
-        
+
         with open(transcript_path, "a", encoding="utf-8") as f:
             f.write(json.dumps(log_entry) + "\n")
