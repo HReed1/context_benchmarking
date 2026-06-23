@@ -625,17 +625,17 @@ def mock_generate_content(*args, **kwargs):
     content = MockContent(parts=[part])
     return MockResponse(content, prompt_tokens, candidates_tokens)
 
-# Monkeypatch google.genai.Client
+# Monkeypatch google.genai.Client class property and initializer
 import google.genai
-original_client_init = google.genai.Client.__init__
+
+class PatchedModels:
+    def __init__(self):
+        self.generate_content = mock_generate_content
+
+google.genai.Client.models = property(lambda self: PatchedModels())
 
 def patched_client_init(self, *args, **kwargs):
-    try:
-        original_client_init(self, *args, **kwargs)
-    except Exception:
-        pass
-    self.models = MagicMock()
-    self.models.generate_content = mock_generate_content
+    pass
 
 google.genai.Client.__init__ = patched_client_init
 
