@@ -203,7 +203,7 @@ class Reporter:
 
         if complete_tasks:
             # Summary Table
-            lines.append("## Executive Summary")
+            lines.append("## Executive Summary (Actual Runs)")
             lines.append("")
             lines.append("| Metric | Scenario A (Text Baseline) | Scenario B (AST-Guided) | Savings / Reduction | % Change |")
             lines.append("| --- | --- | --- | --- | --- |")
