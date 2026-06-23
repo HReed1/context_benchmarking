@@ -9,8 +9,8 @@ import json
 import re
 from unittest.mock import MagicMock
 
-# Define original and solution file contents
-ORIGINAL_UTILS_PY = r"""# mock_codebase/app/utils.py
+# Define original and solution file contents using triple single quotes
+ORIGINAL_UTILS_PY = r'''# mock_codebase/app/utils.py
 import time
 
 def format_log_message(level: str, message: str, timestamp: float | None = None, metadata: dict | None = None) -> str:
@@ -28,9 +28,9 @@ def format_log_message(level: str, message: str, timestamp: float | None = None,
     # Insecure representation and missing sanitization
     meta_str = f" | {metadata}" if metadata else ""
     return f"[{t}] {level.upper()}: {message}{meta_str}"
-"""
+'''
 
-SOLUTION_UTILS_PY = r"""# mock_codebase/app/utils.py
+SOLUTION_UTILS_PY = r'''# mock_codebase/app/utils.py
 import time
 from datetime import datetime, timezone
 import json
@@ -57,9 +57,9 @@ def format_log_message(level: str, message: str, timestamp: float | str | None =
         meta_str = " | " + json.dumps(metadata, sort_keys=True, separators=(',', ':'))
         
     return f"[{ts_str}] {level_upper}: {sanitized_msg}{meta_str}"
-"""
+'''
 
-ORIGINAL_ROUTES_PY = r"""# mock_codebase/app/routes.py
+ORIGINAL_ROUTES_PY = r'''# mock_codebase/app/routes.py
 from fastapi import FastAPI
 from pydantic import BaseModel
 
@@ -90,9 +90,9 @@ def get_tasks():
     - Lacks filtering by status.
     """
     return MOCK_DB
-"""
+'''
 
-SOLUTION_ROUTES_PY = r"""# mock_codebase/app/routes.py
+SOLUTION_ROUTES_PY = r'''# mock_codebase/app/routes.py
 from fastapi import FastAPI, Query, HTTPException
 from pydantic import BaseModel
 
@@ -130,9 +130,9 @@ def get_tasks(
         "limit": limit,
         "offset": offset
     }
-"""
+'''
 
-ORIGINAL_API_CLIENT_JS = r"""// mock_codebase/app/apiClient.js
+ORIGINAL_API_CLIENT_JS = r'''// mock_codebase/app/apiClient.js
 
 /**
  * Fetches tasks from the API.
@@ -149,9 +149,9 @@ export async function fetchTasks(baseUrl) {
   const data = await response.json();
   return data; // Assumes raw array: [ {id, title, status}, ... ]
 }
-"""
+'''
 
-SOLUTION_API_CLIENT_JS = r"""// mock_codebase/app/apiClient.js
+SOLUTION_API_CLIENT_JS = r'''// mock_codebase/app/apiClient.js
 
 /**
  * Fetches tasks from the API.
@@ -176,9 +176,9 @@ export async function fetchTasks(baseUrl, options = {}) {
     total: data.total
   };
 }
-"""
+'''
 
-ORIGINAL_WEBHOOKS_PY = r"""# mock_codebase/app/webhooks.py
+ORIGINAL_WEBHOOKS_PY = r'''# mock_codebase/app/webhooks.py
 from fastapi import FastAPI, Request, Header, HTTPException
 from pydantic import BaseModel
 import logging
@@ -283,9 +283,9 @@ async def stripe_webhook(
         return {"status": "success", "event_id": payload.event_id}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-"""
+'''
 
-SOLUTION_WEBHOOKS_PY = r"""# mock_codebase/app/webhooks.py
+SOLUTION_WEBHOOKS_PY = r'''# mock_codebase/app/webhooks.py
 from fastapi import FastAPI, Request, Header, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -399,9 +399,9 @@ async def stripe_webhook(
     except Exception as e:
         logger.error(f"Error in stripe webhook: {e}")
         return JSONResponse(status_code=500, content={"message": "An internal error occurred."})
-"""
+'''
 
-ORIGINAL_WEBHOOK_SIGNER_JS = r"""// mock_codebase/app/webhookSigner.js
+ORIGINAL_WEBHOOK_SIGNER_JS = r'''// mock_codebase/app/webhookSigner.js
 
 /**
  * JS Helper to generate webhook signatures.
@@ -421,9 +421,9 @@ export function generateGithubSignature(secret, body) {
 export function generateStripeSignature(secret, timestamp, body) {
   return "stubbed_stripe_sig";
 }
-"""
+'''
 
-SOLUTION_WEBHOOK_SIGNER_JS = r"""// mock_codebase/app/webhookSigner.js
+SOLUTION_WEBHOOK_SIGNER_JS = r'''// mock_codebase/app/webhookSigner.js
 import crypto from 'crypto';
 
 /**
@@ -449,7 +449,7 @@ export function generateStripeSignature(secret, timestamp, body) {
   const hash = crypto.createHmac('sha256', secret).update(payload).digest('hex');
   return `t=${timestamp},v1=${hash}`;
 }
-"""
+'''
 
 class MockFunctionCall:
     def __init__(self, name, args):
