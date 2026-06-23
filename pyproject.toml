@@ -16,5 +16,5 @@ dependencies = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["mock_codebase/tests", "tests"]
+testpaths = ["tests"]
 asyncio_mode = "auto"
